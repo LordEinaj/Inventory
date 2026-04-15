@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Inventory App</title>
+
+<link rel="manifest" href="manifest.json">
+
+<style>
+body {
+  font-family: Arial;
+  padding: 15px;
+  background: #f5f5f5;
+  margin-bottom: 80px;
+}
+
+h1 { text-align: center; }
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  background: white;
+  table-layout: fixed;
+}
+
+th, td {
+  border: 1px solid #ddd;
+  padding: 8px;
+}
+
+th {
+  background: #007AFF;
+  color: white;
+}
+
+th:first-child, td:first-child { width: 20%; text-align: center; }
+th:nth-child(2), td:nth-child(2) { width: 40%; }
+th:nth-child(3), td:nth-child(3) { width: 40%; }
+th:nth-child(4), td:nth-child(4) { width: 80px; text-align: center; font-weight: bold; }
+
+th:last-child, td:last-child {
+  width: 40px;
+  text-align: center;
+  color: red;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+input {
+  width: 100%;
+  padding: 6px;
+  font-size: 14px;
+  box-sizing: border-box;
+}
+
+.button-bar {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  display: flex;
+}
+
+.button-bar button {
+  flex: 1;
+  padding: 14px;
+  font-size: 12px;
+  border: none;
+  background: #8e8e93;
+  color: white;
+  font-weight: bold;
+  text-transform: uppercase;
+}
+
+.highlight { background: #fff3cd; }
+</style>
+</head>
+
+<body>
+
+<h1>Inventory</h1>
+
+<table>
+<thead>
+<tr>
+  <th>Product #</th>
+  <th>Product</th>
+  <th>Count</th>
+  <th>Total</th>
+  <th></th>
+</tr>
+</thead>
+
+<tbody id="tableBody"></tbody>
+</table>
+
+<div class="button-bar">
+  <button onclick="addProduct()">Add</button>
+  <button onclick="save()">Save</button>
+  <button onclick="searchProduct()">Search</button>
+  <button onclick="resetAll()">Reset</button>
+</div>
+
+<script>
+
+// ================= DATA =================
+let products = JSON.parse(localStorage.getItem("productList")) || [];
+let inventory = JSON.parse(localStorage.getItem("inventoryData")) || {};
+
+// ================= PWA SERVICE WORKER =================
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("service-worker.js");
+}
+
+// ================= SORT =================
+function sortProducts() {
+  products.sort((a,b)=>
+    a.name.toLowerCase().localeCompare(b.name.toLowerCase())
+  );
+}
+
+// ================= CALC =================
+function calculate(expr) {
+  if (!expr) return 0;
+  let clean = expr.replace(/[^0-9\s+]/g," ");
+  return clean.split(/[\s+]+/).reduce((s,n)=>{
+    let v=parseInt(n);
+    return s+(isNaN(v)?0:v);
+  },0);
+}
+
+// ================= SAVE =================
+function save() {
+  document.querySelectorAll(".count").forEach(i=>{
+    inventory[i.dataset.name]=i.value;
+  });
+
+  document.querySelectorAll(".num").forEach((i,idx)=>{
+    products[idx].number=i.value;
+  });
+
+  localStorage.setItem("productList",JSON.stringify(products));
+  localStorage.setItem("inventoryData",JSON.stringify(inventory));
+}
+
+// ================= ADD =================
+function addProduct(){
+  let name=prompt("Enter product name:");
+  if(!name)return;
+
+  if(products.some(p=>p.name.toLowerCase()===name.toLowerCase())){
+    alert("Already exists!");
+    return;
+  }
+
+  products.push({name,number:""});
+  inventory[name]="";
+
+  sortProducts();
+  save();
+  render();
+}
+
+// ================= DELETE =================
+function deleteProduct(name){
+  if(!confirm("Delete "+name+"?"))return;
+
+  products=products.filter(p=>p.name!==name);
+  delete inventory[name];
+
+  save();
+  render();
+}
+
+// ================= RESET =================
+function resetAll(){
+  if(!confirm("Clear all counts?"))return;
+
+  Object.keys(inventory).forEach(k=>inventory[k]="");
+  document.querySelectorAll(".count").forEach(i=>i.value="");
+  document.querySelectorAll(".total").forEach(t=>t.innerText="0");
+
+  save();
+}
+
+// ================= SEARCH =================
+function searchProduct(){
+  let val=prompt("Search product:");
+  if(!val)return;
+
+  document.querySelectorAll("tr").forEach(r=>{
+    r.classList.remove("highlight");
+    if(r.innerText.toLowerCase().includes(val.toLowerCase())){
+      r.classList.add("highlight");
+      r.scrollIntoView({behavior:"smooth"});
+    }
+  });
+}
+
+// ================= TOTAL =================
+function updateTotal(i){
+  i.parentElement.parentElement.querySelector(".total")
+  .innerText=calculate(i.value);
+}
+
+// ================= RENDER =================
+function render(){
+  sortProducts();
+
+  let table=document.getElementById("tableBody");
+  table.innerHTML="";
+
+  products.forEach(p=>{
+    let val=inventory[p.name]||"";
+    let total=calculate(val);
+
+    table.innerHTML+=`
+      <tr>
+        <td><input class="num" value="${p.number||""}"></td>
+        <td>${p.name}</td>
+        <td>
+          <input class="count" data-name="${p.name}"
+          value="${val}" oninput="updateTotal(this)">
+        </td>
+        <td class="total">${total}</td>
+        <td onclick="deleteProduct('${p.name}')">X</td>
+      </tr>
+    `;
+  });
+}
+
+render();
+
+</script>
+
+</body>
+</html>
